@@ -4,6 +4,26 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.math.BigInteger
 import java.net.URI
+import java.net.URLEncoder
+
+internal object InstagramPublicQuery {
+    // The versioned desktop browser identity receives HTML from this endpoint.
+    const val USER_AGENT = "Mozilla/5.0"
+    const val ENDPOINT = "https://www.instagram.com/api/graphql"
+    const val NAME = "PolarisLoggedOutDesktopWWWPostRootContentQuery"
+
+    fun token(html: String): String? = Regex("\"LSD\",\\s*\\[\\s*],\\s*\\{\\s*\"token\":\\s*(\"[^\"]+\")")
+        .find(html)?.groupValues?.get(1)?.let { org.json.JSONTokener(it).nextValue() as? String }
+
+    fun form(target: InstagramPostTarget, token: String): String = linkedMapOf(
+        "lsd" to token,
+        "fb_api_caller_class" to "RelayModern",
+        "fb_api_req_friendly_name" to NAME,
+        "server_timestamps" to "true",
+        "variables" to JSONObject().put("media_id", InstagramRequests.mediaId(target.shortcode)).toString(),
+        "doc_id" to "27130156389949648",
+    ).entries.joinToString("&") { (key, value) -> "$key=${URLEncoder.encode(value, "UTF-8")}" }
+}
 
 internal object InstagramRequests {
     const val WEB_APP_ID = "936619743392459"
@@ -79,6 +99,8 @@ internal object InstagramPostSources {
     fun item(payload: JSONObject): JSONObject? = payload.optJSONObject("data")
         ?.optJSONObject("xdt_api__v1__media__shortcode__web_info")?.optJSONArray("items")?.optJSONObject(0)
         ?: payload.optJSONArray("items")?.optJSONObject(0)
+        ?: payload.optJSONObject("data")?.optJSONObject("xig_polaris_media")
+            ?.optJSONObject("if_not_gated_logged_out")
 
     fun media(item: JSONObject): List<JSONObject> = item.optJSONArray("carousel_media")
         ?.takeIf { it.length() > 0 }?.let { array ->

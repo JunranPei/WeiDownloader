@@ -12,8 +12,8 @@ android {
         applicationId = "cn.weibo.filedownloader"
         minSdk = 24
         targetSdk = 35
-        versionCode = 10047
-        versionName = "0.0.57"
+        versionCode = 10048
+        versionName = "0.0.58"
         testInstrumentationRunner = "cn.weibo.filedownloader.DownloadRefreshInstrumentation"
     }
 

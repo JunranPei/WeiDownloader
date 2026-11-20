@@ -9,6 +9,34 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class InstagramClientTest {
+    @Test fun buildsCurrentPublicQueryWithThePageTokenAndNumericMediaId() {
+        val html = "<script>[\"LSD\",[],{\"token\":\"token-test\"},323]</script>"
+        assertEquals("token-test", InstagramPublicQuery.token(html))
+        val form = InstagramPublicQuery.form(InstagramPostTarget("Dfw3bUII3nV", "p"), "token+test")
+            .split('&').associate { it.substringBefore('=') to java.net.URLDecoder.decode(it.substringAfter('='), "UTF-8") }
+        assertEquals("token+test", form["lsd"])
+        assertEquals("4030965436091955669", JSONObject(form.getValue("variables")).getString("media_id"))
+        assertEquals(InstagramPublicQuery.NAME, form["fb_api_req_friendly_name"])
+    }
+
+    @Test fun gatedPublicPayloadDoesNotUseRelatedMedia() {
+        val payload = JSONObject("""{"data":{"xig_polaris_media":{"code":"Dfw3bUII3nV","if_not_gated_logged_out":null,"user":{"related":{"items":[{"code":"OtherPost"}]}}}}}""")
+        assertEquals(null, InstagramPostSources.item(payload))
+    }
+
+    @Test
+    fun readsCurrentPublicCarouselWithoutIncludingRelatedPosts() {
+        val payload = javaClass.getResourceAsStream("/instagram-Dfw3bUII3nV-public.json")!!
+            .bufferedReader().use { JSONObject(it.readText()) }
+        val target = InstagramPostTarget("Dfw3bUII3nV", "p")
+        val result = InstagramPostSources.load(target, "") { payload }
+        val post = requireNotNull(InstagramPostNormalizer.normalize(result.payload, target.canonicalUrl))
+        assertEquals("Dfw3bUII3nV", post.id)
+        assertEquals("1shot.ins", post.author)
+        assertEquals(listOf("4030952783176991412", "4030952782908617264"), post.media.map { it.sourceId })
+        assertEquals(listOf(MediaType.IMAGE, MediaType.IMAGE), post.media.map { it.type })
+    }
+
     @Test
     fun parsesPostAndReelLinks() {
         assertEquals("ABC_def-12", InstagramLinkParser.targetFromUrl("https://www.instagram.com/p/ABC_def-12/?img_index=2")?.shortcode)

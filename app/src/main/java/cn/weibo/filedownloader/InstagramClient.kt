@@ -177,13 +177,15 @@ internal class InstagramHttpClient(private val context: Context) {
                     session = current.copy(cookie = InstagramRequests.mobileCookie(current.cookie)),
                     mobile = true,
                 )
-                InstagramPostSources.Source.WEB -> requestJson(
+                InstagramPostSources.Source.WEB -> runCatching { requestJson(
                     address = "https://www.instagram.com/graphql/query/",
                     method = "POST",
                     body = form.toByteArray(StandardCharsets.UTF_8),
                     target = target,
                     session = current,
-                )
+                ) }.getOrNull()?.takeIf { payload ->
+                    InstagramPostSources.item(payload)?.let { InstagramPostSources.matches(it, target) } == true
+                } ?: fetchPublicPost(target, current)
                 InstagramPostSources.Source.SHORTCODE -> requestJson(
                     address = "https://www.instagram.com/api/v1/media/shortcode/${target.shortcode}/",
                     target = target,
@@ -238,6 +240,29 @@ internal class InstagramHttpClient(private val context: Context) {
         } finally { connection.disconnect() }
     }.getOrNull()
 
+    private fun fetchPublicPost(target: InstagramPostTarget, session: Session): JSONObject {
+        // The current public web query needs the LSD token issued by the page.
+        // Keep this separate from the authenticated native API and its cookies.
+        val page = open(target.canonicalUrl, "GET", null, target, session)
+        val html = try {
+            val status = page.responseCode
+            if (status !in 200..299) throw InstagramHttpException(status, context.getString(R.string.instagram_http_error, status))
+            page.inputStream.bufferedReader(StandardCharsets.UTF_8).use { it.readText() }
+        } finally { page.disconnect() }
+        val token = InstagramPublicQuery.token(html)
+            ?: throw InstagramException(context.getString(R.string.instagram_no_media))
+        android.util.Log.d("InstagramClient", "Public page token found shortcode=${target.shortcode} bytes=${html.length}")
+        return requestJson(
+            address = InstagramPublicQuery.ENDPOINT,
+            method = "POST",
+            body = InstagramPublicQuery.form(target, token).toByteArray(StandardCharsets.UTF_8),
+            target = target,
+            session = session,
+            extraHeaders = mapOf("X-FB-LSD" to token, "X-FB-Friendly-Name" to InstagramPublicQuery.NAME,
+                "X-Requested-With" to "XMLHttpRequest", "User-Agent" to InstagramPublicQuery.USER_AGENT),
+        )
+    }
+
     private fun bootstrapSession(): Session {
         val connection = open("https://www.instagram.com/", "GET", null, null, null)
         return try {
@@ -264,15 +289,18 @@ internal class InstagramHttpClient(private val context: Context) {
         target: InstagramPostTarget,
         session: Session,
         mobile: Boolean = false,
+        extraHeaders: Map<String, String> = emptyMap(),
     ): JSONObject {
         val connection = open(address, method, body, target, session, mobile)
         try {
+            extraHeaders.forEach { (name, value) -> connection.setRequestProperty(name, value) }
             if (body != null) connection.outputStream.use { it.write(body) }
             val status = connection.responseCode
             val input = if (status in 200..299) connection.inputStream else connection.errorStream
             val text = input?.let {
                 BufferedInputStream(it).bufferedReader(StandardCharsets.UTF_8).use { reader -> reader.readText() }
             }.orEmpty()
+            android.util.Log.d("InstagramClient", "Response path=${URL(address).path} status=$status bytes=${text.length}")
             if (status !in 200..299) throw InstagramHttpException(status, context.getString(R.string.instagram_http_error, status))
             if (text.isBlank()) throw InstagramException(context.getString(R.string.instagram_empty_response))
             return JSONObject(text)
