@@ -19,7 +19,11 @@
   };
   const captureResponse = response => {
     const url = String(response?.url || '');
-    if (!/\/aweme\/v1\/web\/aweme\/detail\//.test(url)) return;
+    // Douyin periodically moves the signed detail request between web API
+    // routes. The page itself still receives a JSON object containing the
+    // target aweme; accept those API responses instead of depending on one
+    // endpoint path.
+    if (!/douyin\.com/i.test(url) || !/(?:\/aweme\/|\/api\/|detail|feed)/i.test(url)) return;
     response.clone().json().then(add).catch(() => {});
   };
   const originalFetch = window.fetch;
@@ -34,7 +38,9 @@
   const originalOpen = XMLHttpRequest.prototype.open;
   const originalSend = XMLHttpRequest.prototype.send;
   XMLHttpRequest.prototype.open = function(method, url) {
-    this.__weiDouyinDetailRequest = /\/aweme\/v1\/web\/aweme\/detail\//.test(String(url || ''));
+    const address = String(url || '');
+    this.__weiDouyinDetailRequest = /douyin\.com/i.test(address) &&
+      /(?:\/aweme\/|\/api\/|detail|feed)/i.test(address);
     return originalOpen.apply(this, arguments);
   };
   XMLHttpRequest.prototype.send = function() {

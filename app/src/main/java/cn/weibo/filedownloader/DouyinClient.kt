@@ -152,7 +152,9 @@ class DouyinClient(private val context: Context) {
                 settings.javaScriptEnabled = true
                 settings.domStorageEnabled = true
                 settings.mediaPlaybackRequiresUserGesture = false
-                settings.userAgentString = WEB_USER_AGENT
+                settings.userAgentString = if (browserUrl.contains("iesdouyin.com", true)) {
+                    MOBILE_USER_AGENT
+                } else WEB_USER_AGENT
                 webViewClient = object : WebViewClient() {
                     override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean =
                         request.url.scheme !in listOf("http", "https")
@@ -218,7 +220,9 @@ class DouyinClient(private val context: Context) {
         } else {
             "video"
         }
-        return "https://www.douyin.com/$route/$postId"
+        // The mobile share page carries the signed page data that the desktop
+        // route now strips. WebView executes the page's own signed requests.
+        return "https://www.iesdouyin.com/share/$route/$postId/"
     }
 
     private fun pollPage(
@@ -441,6 +445,7 @@ class DouyinClient(private val context: Context) {
 
     private companion object {
         const val WEB_USER_AGENT = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36"
+        const val MOBILE_USER_AGENT = "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 Chrome/130.0.0.0 Mobile Safari/537.36"
         const val SEO_USER_AGENT = "Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)"
         const val DOWNLOAD_USER_AGENT = "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 Chrome/126 Mobile Safari/537.36"
         val JSON_LD_REGEX = Regex("<script[^>]+type=[\\\"']application/ld\\+json[\\\"'][^>]*>(.*?)</script>", setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL))
